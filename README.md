@@ -49,6 +49,7 @@ Getting *clean* audio took some doing. Two things matter a lot:
 | `recorder.swift` | Source for the audio recorder (a CoreAudio real-time capture tool). |
 | `recorder` | The compiled recorder binary (built from `recorder.swift`). |
 | `set_device_rate.swift` | Tiny helper that sets BlackHole's sample rate to 44.1 kHz. |
+| `album2mp4.sh` | Separate extra: makes an MP4 from an iCloud shared album with a song as the soundtrack. |
 
 ---
 
@@ -133,6 +134,39 @@ Look for: `duration` ≈ the track length, `Audio: mp3 ... 320 kb/s, 44100 Hz`, 
   but you can check/force it: `swift set_device_rate.swift "BlackHole 2ch" 44100`.
 - **The wrong track recorded** → it records whatever is *currently loaded* in Spotify. Make
   sure the track you want is the one showing in Spotify before you run it.
+
+---
+
+## Extra: iCloud shared album → MP4 with a song
+
+`album2mp4.sh` takes a public iCloud shared album link and a song (for example one of your
+rips) and makes an MP4 with that song as its **only** audio track:
+
+```bash
+./album2mp4.sh "https://photos.icloud.com/shared/album/<token>" ~/Music/SpotifyRips/song.mp3
+```
+
+- Reads the album through the same public web API photos.icloud.com uses; no sign-in needed,
+  as long as the album is shared by public link. Items are downloaded at original quality
+  (the edited version if edited in Photos), in date order.
+- **Album is one video** → that video is used untouched (no re-encode, no quality loss).
+- **Photos and/or several videos** → a slideshow: each photo shows for `PHOTO_SECS` seconds,
+  each video plays in full, all fitted onto a portrait or landscape canvas (whichever most
+  items are) over a blurred fill. HEIC photos are converted with macOS's built-in `sips`.
+- The videos' own sound is dropped; the song fades in briefly and fades out at the end.
+- Output goes next to the song as `<album title> - <song name>.mp4`, or pass a path as the
+  third argument.
+
+| Variable | Default | What it does |
+|----------|---------|--------------|
+| `FIT` | `video` | `video`: MP4 is as long as the pictures, song cut and faded. `audio`: as long as the song, pictures loop. |
+| `PHOTO_SECS` | `4` | Seconds each photo is shown. |
+| `FADE` | `3` | Fade-out length in seconds. |
+| `AUDIO_BITRATE` | `256k` | AAC bitrate of the soundtrack. |
+| `KEEP` | `0` | `1` keeps the work folder (downloads and segments) for inspection. |
+
+Not yet checked against a real photo album: photos that store their rotation as an EXIF tag
+may come out sideways, and iPhone HDR videos may look slightly washed out in a slideshow.
 
 ---
 
