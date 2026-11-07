@@ -26,7 +26,7 @@ speakers.
 
 ### Why it's built this way (the non-obvious parts)
 
-Getting *clean* audio took some doing. Two things matter a lot:
+Getting *clean* audio took some doing. Three things matter a lot:
 
 1. **Sample rate must match.** Spotify plays at 44,100 Hz. If BlackHole is set to 48,000 Hz,
    macOS constantly converts between the two, and that mismatch makes the recording **drop
@@ -38,6 +38,10 @@ Getting *clean* audio took some doing. Two things matter a lot:
    (`recorder.swift`) that uses macOS's proper real-time audio engine (the same robust
    approach Audacity uses). It does **not** drop samples. ffmpeg is still used afterward,
    but only to encode the already-clean recording into an MP3.
+3. **Volume must be at full.** Spotify's own volume slider and BlackHole's device volume both
+   turn the recorded signal down — at 50% and 69% a rip came out ~25 dB too quiet. So the tool
+   sets both to 100 for the recording and prints the levels it got. Spotify's slider goes back
+   to where it was afterward; BlackHole's stays at 100, since it only affects recording.
 
 ---
 
@@ -101,6 +105,8 @@ audio while it's recording** — anything else playing would be mixed into the r
 | `CAP_RATE` | `44100` | Capture sample rate (matches Spotify; leave as-is). |
 | `POST_ROLL` | `4` | Extra seconds recorded past the end so the tail is never clipped. |
 | `CAPTURE_DEV` | `BlackHole 2ch` | Virtual capture device name. |
+| `CAPTURE_VOL` | `100` | BlackHole device volume during the recording. |
+| `SPOTIFY_VOL` | `100` | Spotify's volume slider during the recording (restored afterward). |
 | `DEBUG_KEEP` | (unset) | If set, keeps the raw capture at `/tmp/lastrec.caf` for inspection. |
 
 Examples:
@@ -126,7 +132,12 @@ Look for: `duration` ≈ the track length, `Audio: mp3 ... 320 kb/s, 44100 Hz`, 
 ## Troubleshooting
 
 - **Recording is silent / "capture is shorter than the track" warning** → Microphone
-  permission isn't granted to your terminal app (setup step 2).
+  permission isn't granted to your terminal app (setup step 2). After granting it, **quit and
+  reopen** that app — macOS only applies the new permission on restart. (When running it
+  through Claude Code, the Claude app is the one that needs the permission.)
+- **Recording is very quiet** → the tool prints `levels: BlackHole 2ch=… Spotify=…` — both
+  should read 100. If you see a "couldn't set full volume" warning, set them by hand (Spotify's
+  slider, and BlackHole's volume in Audio MIDI Setup).
 - **"Capture device not found"** → BlackHole isn't installed, or you haven't rebooted since
   installing it.
 - **"recorder binary missing"** → run the `swiftc` build command (setup step 3).

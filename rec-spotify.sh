@@ -14,6 +14,8 @@
 #      and crackle, so this is essential, not cosmetic.
 #   3. Temporarily routes your Mac's sound (output AND input) into BlackHole.
 #      You won't hear anything during the recording — that's expected.
+#      It also sets BlackHole's volume and Spotify's own volume slider to 100 so
+#      the rip is recorded at full level (Spotify's slider is put back after).
 #   4. Plays the track from the start and records it with ./recorder, a small
 #      real-time audio capture tool that (unlike ffmpeg's built-in capture) does
 #      NOT drop samples on a virtual device.
@@ -40,6 +42,8 @@ CAPTURE_DEV="${CAPTURE_DEV:-BlackHole 2ch}"
 OUTDIR="${OUTDIR:-$HOME/Music/SpotifyRips}"
 CAP_RATE="${CAP_RATE:-44100}"                # match Spotify's 44.1 kHz source
 BITRATE="${BITRATE:-320k}"
+CAPTURE_VOL="${CAPTURE_VOL:-100}"            # BlackHole device volume during capture
+SPOTIFY_VOL="${SPOTIFY_VOL:-100}"            # Spotify slider during capture (restored after)
 POLL="0.4"                                   # seconds between Spotify state polls
 RECORDER="$SCRIPT_DIR/recorder"
 SETRATE="$SCRIPT_DIR/set_device_rate.swift"
@@ -86,11 +90,17 @@ TMP="$(mktemp -t spotrec.XXXXXX).caf"
 COVER="$(mktemp -t spotcover.XXXXXX).jpg"
 ORIG_OUT="$(SwitchAudioSource -c)"
 ORIG_IN="$(SwitchAudioSource -t input -c 2>/dev/null || true)"
+ORIG_SPOT_VOL="$(spotify "sound volume" 2>/dev/null || true)"
 RECPID=""
+
+restore_spotify_volume() {
+  [ -n "$ORIG_SPOT_VOL" ] && spotify "set sound volume to $ORIG_SPOT_VOL" >/dev/null 2>&1 || true
+}
 
 cleanup() {
   [ -n "$RECPID" ] && kill -INT "$RECPID" 2>/dev/null || true
   spotify "pause" 2>/dev/null || true
+  restore_spotify_volume
   SwitchAudioSource -s "$ORIG_OUT" >/dev/null 2>&1 || true
   [ -n "$ORIG_IN" ] && SwitchAudioSource -t input -s "$ORIG_IN" >/dev/null 2>&1 || true
   rm -f "$TMP" "$COVER" 2>/dev/null || true
@@ -113,6 +123,19 @@ SwitchAudioSource -s "$CAPTURE_DEV" >/dev/null              # default OUTPUT
 SwitchAudioSource -t input -s "$CAPTURE_DEV" >/dev/null     # default INPUT
 swift "$SETRATE" "$CAPTURE_DEV" "$CAP_RATE" >/dev/null 2>&1 || true   # re-assert after switch
 echo ">> routed to $CAPTURE_DEV @ ${CAP_RATE}Hz (recording silently)"
+
+# ---- volume prep: full level into the recorder -----------------------------
+# Both Spotify's own slider and the BlackHole device volume scale the captured
+# signal, so anything below 100 makes a quiet rip (50% + 69% cost ~25 dB once).
+# BlackHole is now the default output, so "output volume" is BlackHole's. It only
+# affects capture, so it is left at full. Spotify's slider is restored after.
+osascript -e "set volume output volume $CAPTURE_VOL" -e 'set volume without output muted' >/dev/null 2>&1 || true
+spotify "set sound volume to $SPOTIFY_VOL" >/dev/null 2>&1 || true
+CUR_DEV_VOL="$(osascript -e 'output volume of (get volume settings)' 2>/dev/null || echo '?')"
+CUR_SPOT_VOL="$(spotify "sound volume" 2>/dev/null || echo '?')"
+echo ">> levels: $CAPTURE_DEV=$CUR_DEV_VOL  Spotify=$CUR_SPOT_VOL (was ${ORIG_SPOT_VOL:-?}, restored after)"
+[ "$CUR_DEV_VOL" = "$CAPTURE_VOL" ] && [ "$CUR_SPOT_VOL" = "$SPOTIFY_VOL" ] \
+  || echo ">> WARNING: couldn't set full volume — the rip may come out quiet."
 
 # ---- start capture ---------------------------------------------------------
 "$RECORDER" "$TMP" 2>/dev/null &
@@ -160,6 +183,7 @@ kill -INT "$RECPID" 2>/dev/null || true
 wait "$RECPID" 2>/dev/null || true
 RECPID=""
 spotify "pause"
+restore_spotify_volume
 SwitchAudioSource -s "$ORIG_OUT" >/dev/null
 [ -n "$ORIG_IN" ] && SwitchAudioSource -t input -s "$ORIG_IN" >/dev/null 2>&1 || true
 echo ">> stopped; audio devices restored (out=$ORIG_OUT)"
