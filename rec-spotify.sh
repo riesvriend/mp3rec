@@ -82,8 +82,8 @@ osascript -e 'application "Spotify" is running' | grep -qi true \
   || die "Spotify is not running."
 
 mkdir -p "$OUTDIR"
-TMP="$(mktemp -t spotrec).caf"
-COVER="$(mktemp -t spotcover).jpg"
+TMP="$(mktemp -t spotrec.XXXXXX).caf"
+COVER="$(mktemp -t spotcover.XXXXXX).jpg"
 ORIG_OUT="$(SwitchAudioSource -c)"
 ORIG_IN="$(SwitchAudioSource -t input -c 2>/dev/null || true)"
 RECPID=""
